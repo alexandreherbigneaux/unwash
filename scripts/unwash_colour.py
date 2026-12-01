@@ -20,6 +20,7 @@ SRGB_TO_XYZ = np.array([
 ])
 D65 = np.array([0.95047, 1.0, 1.08883])
 INCONCLUSIVE_DELTA_E = 1.0  # below this gap, two readings look the same
+MISMATCH_DELTA_E = 8.0      # above this, the reference shows another picture or framing
 
 
 def decode(rgb8):

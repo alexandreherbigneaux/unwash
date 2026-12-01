@@ -95,6 +95,18 @@ def test_assume_standard_only_adds_the_label(tmp_path):
     assert pixel(r["output"]) == ORANGE
 
 
+def test_labelling_a_jpeg_does_not_reencode_it(tmp_path):
+    src = tmp_path / "a.jpg"
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    Image.effect_noise((64, 64), 60).convert("RGB").save(src, quality=70, exif=exif)
+    for mode, name in (("srgb", "a-srgb.jpg"), ("tag", "a-p3.jpg")):
+        r = image.fix(src, mode=mode, assume="standard" if mode == "srgb" else "p3")
+        assert Path(r["output"]).name == name and r["verified"]
+        assert Image.open(r["output"]).tobytes() == Image.open(src).tobytes()
+        assert Image.open(r["output"]).getexif()[0x0112] == 6
+
+
 def test_reference_confirms_p3_export(tmp_path):
     # The design looked like ORANGE_FIXED in sRGB; the export holds raw P3 values.
     export = solid(tmp_path / "export.png", ORANGE)
@@ -112,12 +124,40 @@ def test_reference_keeps_the_pixels_of_a_correct_export(tmp_path):
     assert pixel(r["output"]) == ORANGE
 
 
+def test_unprofiled_reference_with_equal_numbers_proves_nothing(tmp_path):
+    # A Windows screenshot of a P3 canvas: same numbers as the export, no profile.
+    export = solid(tmp_path / "export.png", ORANGE)
+    shot = solid(tmp_path / "shot.png", ORANGE)
+    r = image.fix(export, reference=shot)
+    assert r["reference"]["verdict"] == "inconclusive" and r["status"].startswith("needs-evidence")
+    r = image.fix(export, reference=shot, assume="p3")
+    assert r["status"] == "fixed" and pixel(r["output"]) == ORANGE_FIXED
+
+
 def test_reference_with_other_framing_is_refused(tmp_path, capsys):
     export = solid(tmp_path / "export.png", ORANGE, size=(64, 32))
     reference = solid(tmp_path / "design.png", ORANGE, size=(32, 32))
     unwash.main(["fix", str(export), "--reference", str(reference)])
     out = json.loads(capsys.readouterr().out)
     assert out["files"][0]["status"].startswith("error: the reference must show the same framing")
+
+
+def test_screenshot_border_around_the_design_is_trimmed(tmp_path):
+    export = solid(tmp_path / "export.png", ORANGE, size=(64, 32))
+    shot = Image.new("RGB", (84, 52), (20, 20, 20))       # dark app chrome around the design
+    shot.paste(Image.new("RGB", (64, 32), ORANGE_FIXED), (12, 6))
+    shot.save(tmp_path / "shot.png")
+    r = image.fix(export, reference=tmp_path / "shot.png")
+    assert r["reference"]["verdict"] == "p3" and r["reference"]["reference_trimmed"]
+
+
+def test_reference_showing_another_picture_is_refused(tmp_path, capsys):
+    export = solid(tmp_path / "export.png", ORANGE)
+    reference = solid(tmp_path / "design.png", (20, 60, 200))
+    unwash.main(["fix", str(export), "--reference", str(reference)])
+    out = json.loads(capsys.readouterr().out)
+    assert out["files"][0]["status"].startswith("error: the reference does not show the same picture")
+    assert not (tmp_path / "export-srgb.png").exists()
 
 
 # ---------- fix ----------

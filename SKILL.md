@@ -44,7 +44,7 @@ A video report may also carry a `range_hint`: the measured luma span contradicts
 
 ### 3. Evidence, for `unlabelled` files only
 
-**Best: a reference.** A capture of the original design: a screenshot of the canvas, the live page, the editor's viewer. Same framing as the export, any size. The script measures which reading of the export is closest and acts on that.
+**Best: a reference that carries its profile.** A capture of the original design: a screenshot of the canvas, the live page, the editor's viewer. Any size. A uniform border of app chrome around the design is trimmed automatically; anything else must be cropped to the export's framing. The script measures which reading of the export is closest and acts on that.
 
 ```bash
 python <skill-dir>/scripts/unwash.py fix hero.png --reference design.png
@@ -53,13 +53,16 @@ python <skill-dir>/scripts/unwash.py fix promo.mp4 --reference frame.png --at 3.
 
 `--at` is the time in seconds of the frame the capture shows. One file per reference.
 
+A macOS screenshot embeds the display profile, so its verdict is trustworthy. **A Windows screenshot never does**: it holds raw screen numbers. When the export equals those numbers the script answers `inconclusive`, because a correct sRGB export and unlabelled P3 on a wide-gamut screen both look exactly like that. Do not treat `inconclusive` as "the file is fine". Fall back to the user's word.
+
 **Otherwise: the user's word.** Map what they say, do not embellish it:
 
 | The user says | Pass |
 | --- | --- |
 | Made on a Mac or another P3 screen, in a design tool, and it looks duller than in the app | `--assume p3` |
+| Re-imported into the design tool next to the original, the export looks duller there | `--assume p3` |
 | The colours are right, I only want it labelled so it stays right | `--assume standard` |
-| Neither is clear | Ask, in one message: was it made on a P3 screen and does it look duller than in the app, and is there a screenshot of the original? |
+| Neither is clear | Ask, in one message: was it made on a P3 screen and does it look duller than in the app? If they cannot tell, suggest the re-import test above: it settles it on any system. |
 
 ### 4. Fix
 
@@ -72,13 +75,14 @@ Outputs go next to the originals as `name-srgb.ext` (images) or `name-rec709.ext
 What each fix costs:
 
 - **Image converted to sRGB**: same size, transparency and EXIF kept. JPEG is re-encoded once at quality 95.
+- **Image only labelled** (`--assume standard`, `--mode tag`): pixels untouched. JPEG is not re-encoded. Lossy WebP is, once.
 - **Image `--mode tag`**: keeps the P3 pixels and embeds a Display P3 label instead. Lossless and full gamut, but only for destinations that honour profiles. Never for social platforms.
 - **Video `--assume standard`**: adds the missing tags. The video stream is not re-encoded.
 - **Any other video fix**: re-encodes to H.264 (CRF 16), or ProRes 422 HQ when the source is ProRes. Audio is copied.
 
 ### 5. Verify
 
-Every `fixed` entry must show `"verified": true`: the script re-inspected its own output and found it `standard`. With a reference, also read the distances: the chosen reading must be the lowest. If `verified` is false or the status is `error`, report the failure as it is. Do not retry with other flags to get a green result.
+Every `fixed` entry must show `"verified": true`: the script re-inspected its own output and found it `standard`. With a reference, also read the distances: the chosen reading must be the lowest, and an error saying the reference shows another picture means it needs cropping, not that the export is fine. If `verified` is false or the status is `error`, report the failure as it is. Do not retry with other flags to get a green result.
 
 ### 6. Report
 

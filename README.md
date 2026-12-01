@@ -65,6 +65,8 @@ python scripts/unwash.py fix hero.png --assume p3 --mode tag     # image: keep P
 
 `--assume` only fills in a missing label. A label that exists is only overruled by a measurement (`--reference`).
 
+**About `--reference`.** A border of app chrome around the design is trimmed automatically. A macOS screenshot carries its display profile and gives a reliable verdict. A Windows screenshot holds raw screen numbers with no profile: when the export matches it, unwash answers `inconclusive` rather than "fine", and you need `--assume`. Not sure which applies? Re-import the export into your design tool next to the original. Duller there means `--assume p3`.
+
 ## Reading the report
 
 | Field | Meaning |
@@ -80,6 +82,7 @@ python scripts/unwash.py fix hero.png --assume p3 --mode tag     # image: keep P
 ## What each fix costs
 
 - **Image to sRGB**: same size, transparency and EXIF kept. JPEG is re-encoded once at quality 95.
+- **Image only labelled** (`--assume standard`): pixels untouched, JPEG is not re-encoded.
 - **Image `--mode tag`**: lossless, keeps every P3 colour. Only for places that honour colour labels (modern browsers, Apple apps, Photoshop). Many platforms strip the label on upload, which brings the washed-out look back.
 - **Video `--assume standard`**: adds tags, the video stream is untouched.
 - **Any other video fix**: re-encodes to H.264 (CRF 16), or ProRes 422 HQ when the source is ProRes. Audio is copied.

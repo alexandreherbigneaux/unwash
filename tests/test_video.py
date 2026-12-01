@@ -178,8 +178,12 @@ def test_original_is_untouched_and_output_not_overwritten(tmp_path):
 
 # ---------- reference ----------
 
-def reference(path, colour):
-    Image.new("RGB", (320, 180), colour).save(path)
+SRGB_ICC = (ROOT / "profiles" / "sRGB-v2-magic.icc").read_bytes()
+
+
+def reference(path, colour, profiled=True):
+    """A capture of the design. Mac screenshots carry a profile, Windows ones do not."""
+    Image.new("RGB", (320, 180), colour).save(path, **({"icc_profile": SRGB_ICC} if profiled else {}))
     return path
 
 
@@ -201,3 +205,11 @@ def test_reference_that_agrees_with_the_tags_changes_nothing(tmp_path):
     r = video.fix(src, reference=reference(tmp_path / "design.png", ORANGE))
     assert r["status"].startswith("skipped: the file is right as tagged")
     assert r["reference"]["gamut"] == "rec709" and r["reference"]["range"] == "limited"
+
+
+def test_unprofiled_reference_with_equal_numbers_proves_nothing_about_gamut(tmp_path):
+    src = clip(tmp_path / "a.mp4")
+    shot = reference(tmp_path / "design.png", ORANGE, profiled=False)
+    r = video.fix(src, reference=shot)
+    assert r["reference"]["gamut"] == "inconclusive" and r["status"].startswith("needs-evidence")
+    assert close(shown(Path(video.fix(src, reference=shot, assume="p3")["output"])), ORANGE_FIXED)

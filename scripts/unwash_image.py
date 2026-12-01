@@ -153,34 +153,90 @@ def compare_dims(width, height, size=256):
     return max(1, round(width * scale)), max(1, round(height * scale))
 
 
-def reference_pixels(reference_path, width, height):
-    """The reference as sRGB 8-bit, resized to the comparison size of a width x height export."""
-    ref = Image.open(reference_path)
-    ea, ra = width / height, ref.width / ref.height
-    if abs(ea - ra) / ea > 0.02:
+def trim_border(img, tolerance=24):
+    """Crop away a uniform border, such as the app chrome around a screenshot."""
+    px = np.asarray(img).astype(int)
+    border = np.abs(px - px[0, 0]).max(axis=2) <= tolerance
+    cols, rows = np.where(border.mean(axis=0) < 0.5)[0], np.where(border.mean(axis=1) < 0.5)[0]
+    if cols.size == 0 or rows.size == 0:
+        return img
+    return img.crop((cols[0], rows[0], cols[-1] + 1, rows[-1] + 1))
+
+
+def match_reference(reference_path, width, height, compare):
+    """Run compare(reference pixels) against the reference and return its result.
+
+    The reference is tried as given, then with a uniform border trimmed, since
+    a screenshot usually carries some of the app around the design. A reference
+    that matches no reading closely is refused: it shows another picture or
+    another framing, and its verdict would be noise.
+    """
+    opened = Image.open(reference_path)
+    profiled = bool(opened.info.get("icc_profile"))
+    ref = Image.fromarray(as_srgb8(opened))
+    dims, best = compare_dims(width, height), None
+    for trimmed, candidate in ((False, ref), (True, trim_border(ref))):
+        if trimmed and candidate.size == ref.size:
+            continue
+        if abs(width / height - candidate.width / candidate.height) / (width / height) > 0.02:
+            continue
+        result = compare(np.asarray(candidate.resize(dims, Image.LANCZOS)))
+        result.update(reference_trimmed=trimmed, reference_profiled=profiled)
+        if best is None or min(result["distances"].values()) < min(best["distances"].values()):
+            best = result
+    if best is None:
         raise ValueError("the reference must show the same framing as the export "
-                         f"(aspect {ea:.3f} vs {ra:.3f})")
-    return np.asarray(Image.fromarray(as_srgb8(ref)).resize(compare_dims(width, height), Image.LANCZOS))
+                         f"({width}x{height}); crop it to the design")
+    closest = min(best["distances"].values())
+    if closest > colour.MISMATCH_DELTA_E:
+        raise ValueError("the reference does not show the same picture as the export "
+                         f"(closest reading is {closest} away); crop it to the design")
+    return best
+
+
+UNPROFILED = ("the export holds the same numbers as the reference, but the reference carries "
+              "no display profile (a Windows screenshot never does), so on a wide-gamut screen "
+              "this is exactly what unlabelled P3 looks like")
 
 
 def reference_check(export, reference_path):
-    ref8 = reference_pixels(reference_path, export.width, export.height)
+    """Verdict "srgb", "p3" or "inconclusive".
+
+    A reference without an ICC profile holds raw screen numbers. If the export
+    equals them, that proves only that the tool wrote what the screen showed:
+    true of a correct sRGB export and of unlabelled P3 alike.
+    """
+    result = _reference_check(export, reference_path)
+    if result["verdict"] == "srgb" and not result["reference_profiled"]:
+        result.update(verdict="inconclusive", note=UNPROFILED)
+    return result
+
+
+def _reference_check(export, reference_path):
     exp8 = np.asarray(export.convert("RGB").resize(compare_dims(*export.size), Image.LANCZOS))
-    return colour.closest_reading({"srgb": exp8, "p3": colour.p3_to_srgb8(exp8)}, ref8)
+    readings = {"srgb": exp8, "p3": colour.p3_to_srgb8(exp8)}
+    return match_reference(reference_path, export.width, export.height,
+                           lambda ref8: colour.closest_reading(readings, ref8))
 
 
 # ---------- fix ----------
 
-def save(img, dest, src, src_path, icc, pixels_untouched):
+def jpeg_with_icc(data, icc):
+    """The same JPEG bytes with an ICC profile segment added: no re-encoding."""
+    pos = 2
+    while data[pos] == 0xFF and data[pos + 1] in (0xE0, 0xE1):  # keep JFIF and EXIF first
+        pos += 2 + struct.unpack(">H", data[pos + 2:pos + 4])[0]
+    body = b"ICC_PROFILE\0\x01\x01" + icc
+    return data[:pos] + b"\xff\xe2" + struct.pack(">H", len(body) + 2) + body + data[pos:]
+
+
+def save(img, dest, src, src_path, icc):
     kwargs = {"icc_profile": icc}
     for key in ("exif", "dpi"):
         if src.info.get(key):
             kwargs[key] = src.info[key]
     if src.format == "JPEG":
-        if pixels_untouched:
-            kwargs.update(quality="keep", subsampling="keep")
-        else:
-            kwargs.update(quality=95, subsampling=0)
+        kwargs.update(quality=95, subsampling=0)
     elif src.format == "PNG":
         kwargs.update(optimize=True)
     elif src.format == "WEBP":
@@ -203,17 +259,19 @@ def fix(path, mode="srgb", assume=None, reference=None, overwrite=False):
     label = read_label(path, src)
     reading = "p3" if label["kind"] == "p3" else "labelled"
     if diagnosis == "unlabelled":
+        reading = None
         if reference is not None:
             report["reference"] = reference_check(src, reference)
-            reading = report["reference"]["verdict"]
-            if reading == "inconclusive":
-                report["status"] = "skipped: the reference does not tell sRGB from P3 apart"
-                return report
-        elif assume is not None:
+            if report["reference"]["verdict"] != "inconclusive":
+                reading = report["reference"]["verdict"]
+        if reading is None and assume is not None:
             reading = {"p3": "p3", "standard": "srgb"}[assume]
-        else:
+        if reading is None:
             report["status"] = ("needs-evidence: no colour label, so sRGB and P3 are both "
-                                "possible. Pass --reference or --assume")
+                                "possible"
+                                + (", and the reference does not tell them apart"
+                                   if reference is not None else "")
+                                + ". Pass --assume, or a reference that carries its profile")
             return report
     else:
         if assume is not None:
@@ -234,8 +292,13 @@ def fix(path, mode="srgb", assume=None, reference=None, overwrite=False):
 
     if keep_pixels:
         icc = SRGB.read_bytes() if reading == "srgb" else P3_EMBED.read_bytes()
-        save(src, dest, src, path, icc, pixels_untouched=True)
         report["action"] = "labelled, pixels untouched"
+        if src.format == "JPEG":
+            dest.write_bytes(jpeg_with_icc(path.read_bytes(), icc))
+        else:
+            save(src, dest, src, path, icc)
+            if src.format == "WEBP" and not webp_is_lossless(path):
+                report["action"] = "labelled, re-encoded once (lossy WebP, quality 95)"
     else:
         icc_in = src.info.get("icc_profile") if label["source"] == "ICC profile" else None
         source = (ImageCms.ImageCmsProfile(BytesIO(icc_in)) if icc_in
@@ -243,7 +306,7 @@ def fix(path, mode="srgb", assume=None, reference=None, overwrite=False):
         out = ImageCms.profileToProfile(
             src, source, ImageCms.getOpenProfile(str(SRGB)),
             renderingIntent=ImageCms.Intent.RELATIVE_COLORIMETRIC, outputMode=src.mode)
-        save(out, dest, src, path, SRGB.read_bytes(), pixels_untouched=False)
+        save(out, dest, src, path, SRGB.read_bytes())
         report["action"] = "converted to sRGB"
 
     check = inspect(dest)

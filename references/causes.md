@@ -63,6 +63,17 @@ Social networks and many CMS pipelines recompress uploads and strip profiles. An
 
 An sRGB screen cannot show what a P3 screen shows. A correct file looks less saturated on the sRGB screen. Nothing to fix.
 
+## Screenshots as evidence
+
+A screenshot records the numbers sent to the screen. Whether it can prove anything depends on its label.
+
+- **macOS** embeds the display's profile in every screenshot. Converted to sRGB, it shows what the author really saw, so comparing it with the export settles sRGB against P3.
+- **Windows** writes the raw numbers and marks them sRGB whatever the screen is. If the design tool works in P3, the screenshot and the export hold the same numbers, and that equality is true whether the export is right or washed out. unwash reports `inconclusive`.
+
+The test that works everywhere: re-import the export into the design tool next to the original. The tool reads the unlabelled export as sRGB and shows it inside its own colour space. If it looks duller than the original there, the export holds P3 numbers without their label: `--assume p3`. If the two match, the export is right: `--assume standard`.
+
+Measured on real Framer exports (Windows, 4x PNG and JPG): the "sRGB" and "P3" export options produced the same pixels and no label at all. Do not infer anything from the option the user picked.
+
 ## Why unwash never guesses
 
 For an unlabelled file the two readings are both valid files. Nothing in the pixels says which one the author saw. Converting a true sRGB file as P3 over-saturates it, which is harder to notice and worse to ship than a dull export. So the evidence has to come from outside the file: a capture of the original, or the author's word.

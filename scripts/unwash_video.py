@@ -14,7 +14,7 @@ from pathlib import Path
 import numpy as np
 
 import unwash_colour as colour
-from unwash_image import compare_dims, reference_pixels
+from unwash_image import UNPROFILED, compare_dims, match_reference
 
 EXTENSIONS = {".mp4", ".mov", ".m4v", ".mkv"}
 HDR_TRANSFERS = {"smpte2084", "arib-std-b67"}
@@ -166,11 +166,11 @@ def reference_check(path, info, reference_path, at):
     Gamut (Rec.709 or P3) and range (limited or full) are judged separately,
     so a grey image can still settle the range and a flat one the gamut.
     """
-    ref8 = reference_pixels(reference_path, info["width"], info["height"])
     limited, full = frame(path, info, "limited", at), frame(path, info, "full", at)
-    result = colour.closest_reading({
-        "rec709-limited": limited, "rec709-full": full,
-        "p3-limited": colour.p3_to_srgb8(limited), "p3-full": colour.p3_to_srgb8(full)}, ref8)
+    readings = {"rec709-limited": limited, "rec709-full": full,
+                "p3-limited": colour.p3_to_srgb8(limited), "p3-full": colour.p3_to_srgb8(full)}
+    result = match_reference(reference_path, info["width"], info["height"],
+                             lambda ref8: colour.closest_reading(readings, ref8))
     d = result["distances"]
 
     def axis(a, b):
@@ -180,8 +180,11 @@ def reference_check(path, info, reference_path, at):
             return "inconclusive"
         return a if best_a < best_b else b
 
-    return {"distances": d, "at_seconds": at,
-            "gamut": axis("rec709", "p3"), "range": axis("limited", "full")}
+    out = {"distances": d, "at_seconds": at, "reference_trimmed": result["reference_trimmed"],
+           "gamut": axis("rec709", "p3"), "range": axis("limited", "full")}
+    if out["gamut"] == "rec709" and not result["reference_profiled"]:
+        out.update(gamut="inconclusive", note=UNPROFILED)
+    return out
 
 
 # ---------- fix ----------
