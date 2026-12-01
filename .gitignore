@@ -2,3 +2,4 @@ __pycache__/
 *-srgb.*
 *-p3.*
 .DS_Store
+.pytest_cache/

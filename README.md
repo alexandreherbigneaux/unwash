@@ -1,34 +1,69 @@
 # unwash
 
-A Claude skill that fixes washed-out exports from Framer, Figma, After Effects and other design tools used on Display P3 screens.
+**Your exports aren't badly exported. They lost their colour label. unwash puts it back.**
 
-On a wide-gamut screen, many tools export P3 pixel values without the profile that describes them. Everything else reads them as sRGB, and the image looks dull. This skill converts them to sRGB (default) or tags them as Display P3, without touching your originals.
+![Swatches before and after unwash](docs/before-after.png)
+
+## The problem
+
+Mac screens show more colours than the standard web (Display P3 versus sRGB). Framer, Figma, After Effects and other tools often save your image with P3 colour values but without the label that says "these are P3". Browsers, image viewers and social networks then read them as sRGB, and everything looks duller than what you designed.
+
+## What unwash does
+
+- Reads an export with no colour label as Display P3.
+- Converts its colours to sRGB and embeds the sRGB label, so it looks the same on every screen and survives platforms that strip labels.
+- Writes a copy next to the original (`hero.png` → `hero-srgb.png`). Same size, transparency kept. The original is never touched.
+- Leaves alone any file that already has a label: sRGB files are skipped, other labels are used as the source.
+- Prints a report for every file: what it found, what it did, and how many pixels were too vivid for sRGB.
+
+## What it doesn't do
+
+It can't guess where an unlabelled file came from. If an export was really sRGB, converting it would over-saturate it. When in doubt, give it a capture of the original design with `--reference`: it measures which reading matches, and only converts if P3 is the right one.
 
 ## Install
 
-**Claude (app)**: download this repository as a zip and upload it as a skill in Claude's skill settings.
+**In Claude**: download this repository as a zip and upload it as a skill. Then ask: *"my Framer export looks washed out, fix it"*.
 
-**Claude Code**: clone it into your skills folder.
+**In Claude Code**:
 
 ```bash
 git clone https://github.com/alexandreherbigneaux/unwash ~/.claude/skills/unwash
 ```
 
-Then just ask Claude: "my Framer export looks washed out, fix the colours".
+**On its own**: Python 3.9+ and `pip install pillow numpy`.
 
-## Use without Claude
+## Use
 
 ```bash
-pip install pillow
-python scripts/p3fix.py exports/ --zip fixed.zip
-python scripts/p3fix.py hero.png --mode tag   # keep P3, embed the profile instead
+python scripts/unwash.py hero.png                          # fix one export
+python scripts/unwash.py exports/ --zip fixed.zip          # fix a folder, bundle the results
+python scripts/unwash.py hero.png --reference design.png   # convert only if the design proves it's P3
+python scripts/unwash.py hero.png --mode tag               # keep P3, just add the missing label
 ```
 
-Outputs are written next to the originals as `name-srgb.png` (or `name-p3.png`). Existing outputs are never replaced without `--overwrite`.
+## Reading the report
+
+| Field | Meaning |
+| --- | --- |
+| `status` | `fixed`, or `skipped` / `error` with the reason. |
+| `source_profile` | The label found in the file, `none` if missing. |
+| `clipped_pixels` | Share of pixels more vivid than sRGB can show (0.15 = 15 %). They are pulled to the nearest sRGB colour. Near 0: no visible difference. Above a few percent, consider `--mode tag` for destinations that respect labels. |
+| `reference` | With `--reference`: the colour distance of each reading to your design (lower is closer) and the verdict. |
+
+## srgb or tag?
+
+- **srgb** (default): for the web, social media and client deliveries. Looks right everywhere.
+- **tag**: keeps every P3 colour, lossless. Only for places that respect colour labels (modern browsers, Apple apps, Photoshop). Many platforms strip the label on upload, which brings the washed-out look back.
 
 ## Limits
 
-8-bit RGB/RGBA images only (PNG, JPG, WebP, TIFF). No video. Untagged files are assumed to be Display P3, so only run it on exports you know came from a P3 screen.
+8-bit RGB/RGBA images only (PNG, JPG, WebP, TIFF). No 16-bit, no greyscale, no video.
+
+## Tests
+
+```bash
+pip install pytest && python -m pytest tests
+```
 
 ## Licence
 
