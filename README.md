@@ -22,15 +22,27 @@ It can't guess where an unlabelled file came from. If an export was really sRGB,
 
 ## Install
 
-**In Claude**: download this repository as a zip and upload it as a skill. Then ask: *"my Framer export looks washed out, fix it"*.
+unwash is an [Agent Skill](https://agentskills.io): one `SKILL.md` plus a Python script. It works in any agent that reads skills (Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and more). Every option needs Python 3.9+ with `pip install pillow numpy`.
 
-**In Claude Code**:
+**Any agent, one command** (via the [skills CLI](https://github.com/vercel-labs/skills), which picks the right folder for each agent):
+
+```bash
+npx skills add alexandreherbigneaux/unwash -g
+```
+
+Add `-a codex`, `-a cursor`, `-a claude-code`… to target one agent only.
+
+**By hand**: clone the repo into your agent's skills folder (see its docs), for example in Claude Code:
 
 ```bash
 git clone https://github.com/alexandreherbigneaux/unwash ~/.claude/skills/unwash
 ```
 
-**On its own**: Python 3.9+ and `pip install pillow numpy`.
+**In the Claude app**: download this repository as a zip and upload it as a skill.
+
+Then ask your agent: *"my Framer export looks washed out, fix it"*.
+
+**No agent**: it's a plain command-line tool, see below.
 
 ## Use
 
