@@ -1,11 +1,11 @@
 ---
-name: p3-export-fix
-description: Fix washed-out, desaturated or dull image exports from Framer, Figma, After Effects, Sketch or any design tool used on a wide-gamut (Display P3) screen such as a MacBook, iMac or Studio Display. Use whenever someone says an exported PNG, JPG or WebP looks faded, less saturated or different from what they saw in the app, mentions P3, sRGB, colour profiles or ICC, or asks to "fix the colours" of an export, even if they never name the cause.
+name: unwash
+description: Unwash P3 exports. Fix washed-out, desaturated or dull image exports from Framer, Figma, After Effects, Sketch or any design tool used on a wide-gamut (Display P3) screen such as a MacBook, iMac or Studio Display. Use whenever someone says an exported PNG, JPG or WebP looks faded, less saturated or different from what they saw in the app, mentions P3, sRGB, colour profiles or ICC, or asks to "fix the colours" of an export, even if they never name the cause.
 license: MIT
 compatibility: Python 3.9+ with Pillow (pip install pillow). Images only, 8-bit RGB or RGBA.
 ---
 
-# P3 export fix
+# unwash
 
 ## Why exports look washed out
 

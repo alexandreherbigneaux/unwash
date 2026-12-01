@@ -1,4 +1,4 @@
-# p3-export-fix
+# unwash
 
 A Claude skill that fixes washed-out exports from Framer, Figma, After Effects and other design tools used on Display P3 screens.
 
@@ -11,7 +11,7 @@ On a wide-gamut screen, many tools export P3 pixel values without the profile th
 **Claude Code**: clone it into your skills folder.
 
 ```bash
-git clone https://github.com/alexandreherbigneaux/p3-export-fix ~/.claude/skills/p3-export-fix
+git clone https://github.com/alexandreherbigneaux/unwash ~/.claude/skills/unwash
 ```
 
 Then just ask Claude: "my Framer export looks washed out, fix the colours".
