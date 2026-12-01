@@ -1,5 +1,6 @@
 __pycache__/
 *-srgb.*
 *-p3.*
+*-rec709.*
 .DS_Store
 .pytest_cache/

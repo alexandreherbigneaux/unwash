@@ -1,28 +1,36 @@
 # unwash
 
-**Your exports aren't badly exported. They lost their colour label. unwash puts it back.**
+**Your exports aren't badly exported. They lost their colour label. unwash finds the right reading and puts it back, for images and video.**
 
 ![Swatches before and after unwash](docs/before-after.png)
 
 ## The problem
 
-Mac screens show more colours than the standard web (Display P3 versus sRGB). Framer, Figma, After Effects and other tools often save your image with P3 colour values but without the label that says "these are P3". Browsers, image viewers and social networks then read them as sRGB, and everything looks duller than what you designed.
+A washed-out export almost always has correct pixels and a wrong reading.
+
+- **Images.** Mac screens show more colours than the standard web (Display P3 versus sRGB). Framer, Figma and other tools can save an image with P3 colour values but without the label that says "these are P3". Browsers, viewers and social networks read them as sRGB, and everything looks duller than what you designed.
+- **Video.** A video needs tags that say how to turn its numbers back into colours. When they are missing, wrong, or describe something the player ignores (P3, full range, HDR), each player guesses differently.
 
 ## What unwash does
 
-- Reads an export with no colour label as Display P3.
-- Converts its colours to sRGB and embeds the sRGB label, so it looks the same on every screen and survives platforms that strip labels.
-- Writes a copy next to the original (`hero.png` → `hero-srgb.png`). Same size, transparency kept. The original is never touched.
-- Leaves alone any file that already has a label: sRGB files are skipped, other labels are used as the source.
-- Prints a report for every file: what it found, what it did, and how many pixels were too vivid for sRGB.
+1. **Inspects** each file and names the cause, without writing anything.
+2. **Refuses to guess.** A file with no label could be sRGB or P3, and converting the wrong way over-saturates it. unwash asks for evidence: a capture of the original design, which it measures, or your word.
+3. **Fixes** with the one remedy that matches the cause, on a copy next to the original (`hero.png` → `hero-srgb.png`, `promo.mp4` → `promo-rec709.mp4`).
+4. **Verifies** its own output and reports what it did, what it cost, and what it left alone.
 
-## What it doesn't do
+| Diagnosis | Meaning | Fix |
+| --- | --- | --- |
+| `standard` | Labelled sRGB, or fully tagged Rec.709. The file is right. | None |
+| `unlabelled` | No label: could be standard or P3. | Needs `--reference` or `--assume` |
+| `wide-gamut` | Labelled P3. Washed out where labels are ignored. | Converts to sRGB / Rec.709 |
+| `full-range` | Video tagged full range. | Converts to limited range |
+| `hdr` | HDR video shown as SDR. | Tone-maps to SDR Rec.709 |
 
-It can't guess where an unlabelled file came from. If an export was really sRGB, converting it would over-saturate it. When in doubt, give it a capture of the original design with `--reference`: it measures which reading matches, and only converts if P3 is the right one.
+When a file is `standard` and still looks washed out, the cause is the viewer, not the file: [references/causes.md](references/causes.md) explains the QuickTime gamma difference, design-tool canvases and platform re-encoding.
 
 ## Install
 
-unwash is an [Agent Skill](https://agentskills.io): one `SKILL.md` plus a Python script. It works in any agent that reads skills (Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and more). Every option needs Python 3.9+ with `pip install pillow numpy`.
+unwash is an [Agent Skill](https://agentskills.io): one `SKILL.md` plus Python scripts. It works in any agent that reads skills (Claude Code, Codex, Cursor, Gemini CLI, GitHub Copilot, OpenCode and more). It needs Python 3.9+ with `pip install pillow numpy`, and `ffmpeg` for video.
 
 **Any agent, one command** (via the [skills CLI](https://github.com/vercel-labs/skills), which picks the right folder for each agent):
 
@@ -47,35 +55,46 @@ Then ask your agent: *"my Framer export looks washed out, fix it"*.
 ## Use
 
 ```bash
-python scripts/unwash.py hero.png                          # fix one export
-python scripts/unwash.py exports/ --zip fixed.zip          # fix a folder, bundle the results
-python scripts/unwash.py hero.png --reference design.png   # convert only if the design proves it's P3
-python scripts/unwash.py hero.png --mode tag               # keep P3, just add the missing label
+python scripts/unwash.py inspect exports/                        # name the cause of each file, write nothing
+python scripts/unwash.py fix hero.png --reference design.png     # measure against the design, then fix
+python scripts/unwash.py fix promo.mp4 --reference frame.png --at 3.5   # same for video, frame at 3.5 s
+python scripts/unwash.py fix exports/ --assume p3 --zip fixed.zip       # your word: made on a P3 screen
+python scripts/unwash.py fix clip.mp4 --assume standard          # only add the missing tags, no re-encode
+python scripts/unwash.py fix hero.png --assume p3 --mode tag     # image: keep P3, just add the label
 ```
+
+`--assume` only fills in a missing label. A label that exists is only overruled by a measurement (`--reference`).
 
 ## Reading the report
 
 | Field | Meaning |
 | --- | --- |
-| `status` | `fixed`, or `skipped` / `error` with the reason. |
-| `source_profile` | The label found in the file, `none` if missing. |
-| `clipped_pixels` | Share of pixels more vivid than sRGB can show (0.15 = 15 %). They are pulled to the nearest sRGB colour. Near 0: no visible difference. Above a few percent, consider `--mode tag` for destinations that respect labels. |
+| `diagnosis`, `detail` | The cause, in one word and one sentence. |
+| `status` | `fixed`, or `skipped` / `needs-evidence` / `error` with the reason. |
+| `action` | What was written: converted, re-encoded, or only labelled. |
+| `verified` | unwash re-inspected its output and found it standard. |
+| `clipped_pixels` | Share of pixels more vivid than sRGB can show (0.15 = 15 %). They are pulled to the nearest sRGB colour. Near 0: no visible difference. |
 | `reference` | With `--reference`: the colour distance of each reading to your design (lower is closer) and the verdict. |
+| `range_hint` | Video: the measured luma span contradicts the range flag. A lead to confirm, not a verdict. |
 
-## srgb or tag?
+## What each fix costs
 
-- **srgb** (default): for the web, social media and client deliveries. Looks right everywhere.
-- **tag**: keeps every P3 colour, lossless. Only for places that respect colour labels (modern browsers, Apple apps, Photoshop). Many platforms strip the label on upload, which brings the washed-out look back.
+- **Image to sRGB**: same size, transparency and EXIF kept. JPEG is re-encoded once at quality 95.
+- **Image `--mode tag`**: lossless, keeps every P3 colour. Only for places that honour colour labels (modern browsers, Apple apps, Photoshop). Many platforms strip the label on upload, which brings the washed-out look back.
+- **Video `--assume standard`**: adds tags, the video stream is untouched.
+- **Any other video fix**: re-encodes to H.264 (CRF 16), or ProRes 422 HQ when the source is ProRes. Audio is copied.
 
 ## Limits
 
-8-bit RGB/RGBA images only (PNG, JPG, WebP, TIFF). No 16-bit, no greyscale, no video.
+Images: 8-bit RGB/RGBA, single frame (PNG, JPG, WebP, TIFF). No 16-bit, greyscale or animation. Video: MP4, MOV, M4V, MKV with a YCbCr stream, no transparency. An unlabelled file is taken to be either standard or Display P3. HDR tone mapping is an automatic curve, not a grade.
 
 ## Tests
 
 ```bash
 pip install pytest && python -m pytest tests
 ```
+
+The video tests need `ffmpeg` and are skipped without it.
 
 ## Licence
 
