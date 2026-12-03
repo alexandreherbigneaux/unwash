@@ -25,6 +25,7 @@ A washed-out export almost always has correct pixels and a wrong reading.
 | `wide-gamut` | Labelled P3. Washed out where labels are ignored. | Converts to sRGB / Rec.709 |
 | `full-range` | Video tagged full range. | Converts to limited range |
 | `hdr` | HDR video shown as SDR. | Tone-maps to SDR Rec.709 |
+| `unsupported` | 16-bit, greyscale, animated image, transparent video. | None, the reason is reported |
 
 When a file is `standard` and still looks washed out, the cause is the viewer, not the file: [references/causes.md](references/causes.md) explains the QuickTime gamma difference, design-tool canvases and platform re-encoding.
 
@@ -64,6 +65,8 @@ python scripts/unwash.py fix hero.png --assume p3 --mode tag     # image: keep P
 ```
 
 `--assume` only fills in a missing label. A label that exists is only overruled by a measurement (`--reference`).
+
+To check a fix, open the output (`-srgb`, `-p3`, `-rec709`) next to the design in the same viewer, not the original.
 
 **About `--reference`.** A border of app chrome around the design is trimmed automatically. A macOS screenshot carries its display profile and gives a reliable verdict. A Windows screenshot holds raw screen numbers with no profile: when the export matches it, unwash answers `inconclusive` rather than "fine", and you need `--assume`. Not sure which applies? Re-import the export into your design tool next to the original. Duller there means `--assume p3`.
 

@@ -84,6 +84,8 @@ What each fix costs:
 
 Every `fixed` entry must show `"verified": true`: the script re-inspected its own output and found it `standard`. With a reference, also read the distances: the chosen reading must be the lowest, and an error saying the reference shows another picture means it needs cropping, not that the export is fine. If `verified` is false or the status is `error`, report the failure as it is. Do not retry with other flags to get a green result.
 
+`verified` proves the file, not the user's screen. Tell the user how to see the result: open the output (the `-srgb`, `-p3` or `-rec709` file) next to the design, in the same viewer. Looking at the original again, or at the design tool's own "sRGB" export, shows the old defect and proves nothing.
+
 ### 6. Report
 
 One block per file, in the user's language, in this shape:
@@ -94,6 +96,7 @@ Evidence: <label found | reference distances and verdict | "your word that it wa
 Action: <what was written, or why nothing was>
 Loss: <none | N % of pixels were too vivid for sRGB and were clipped | re-encoded>
 Output: <path>
+Check: open <output> next to the design, in the same viewer
 ```
 
 `clipped_pixels` is the share of pixels more vivid than sRGB can show (0.15 = 15 %). Near 0: no visible loss. Above a few percent on an image, say that `--mode tag` keeps those colours for destinations that honour profiles.

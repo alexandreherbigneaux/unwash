@@ -59,6 +59,14 @@ What to tell the user: set the document's colour profile to sRGB so the canvas s
 
 Social networks and many CMS pipelines recompress uploads and strip profiles. An sRGB / Rec.709 file has nothing to lose there. If a `standard` file changes after upload, the change is the platform's compression, not a colour-label problem.
 
+### One app manages colour, the other does not
+
+On a wide-gamut screen, two apps can show the same unlabelled file differently. An app that manages colour reads it as sRGB and converts it for the screen: the result is duller. An app that does not sends the numbers straight to the screen, where they display as P3. Measured on Windows with a wide-gamut screen: a Framer canvas showed an unlabelled export with its raw numbers, while the Photos viewer showed it converted from sRGB, visibly duller.
+
+How to recognise it: the export looks right in the design tool and washed out in the system viewer, the browser or after upload.
+
+What it means: the design was judged in P3, so the export holds unlabelled P3 numbers. This is the first cause above, not a viewer bug: `--assume p3`.
+
 ### Two screens
 
 An sRGB screen cannot show what a P3 screen shows. A correct file looks less saturated on the sRGB screen. Nothing to fix.
